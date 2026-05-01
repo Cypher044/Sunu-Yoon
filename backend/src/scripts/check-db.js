@@ -1,8 +1,8 @@
-import dotenv from "dotenv";
+import { loadEnv } from "../config/load-env.js";
 
-dotenv.config();
+loadEnv();
 
-const { checkDatabaseConnection, pool } = await import("../db/pool.js");
+const { checkDatabaseConnection, closePool } = await import("../db/pool.js");
 
 try {
   const status = await checkDatabaseConnection();
@@ -15,5 +15,5 @@ try {
   console.error(error.message);
   process.exitCode = 1;
 } finally {
-  await pool.end();
+  await closePool();
 }

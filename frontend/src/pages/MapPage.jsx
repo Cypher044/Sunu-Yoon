@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Circle,
   CircleMarker,
@@ -7,10 +7,14 @@ import {
   Popup,
   TileLayer,
 } from "react-leaflet";
+import { Link } from "react-router-dom";
+import { api } from "../lib/api";
 import {
   alertZones,
   destinationSuggestions,
   mapMarkers,
+  quickDestinations,
+  reportCategories,
   routeOptions,
   routePolyline,
 } from "../data/mockData";
@@ -18,43 +22,22 @@ import {
 const defaultCenter = [14.7065, -17.4677];
 
 const zoneStyles = {
-  success: {
-    fillColor: "#22c55e",
-    color: "#86efac",
-  },
-  warning: {
-    fillColor: "#f59e0b",
-    color: "#fde68a",
-  },
-  danger: {
-    fillColor: "#ef4444",
-    color: "#fecdd3",
-  },
+  success: { fillColor: "#22c55e", color: "#86efac" },
+  warning: { fillColor: "#f59e0b", color: "#fde68a" },
+  danger: { fillColor: "#ef4444", color: "#fecdd3" },
 };
 
 const markerStyles = {
-  success: {
-    fillColor: "#22c55e",
-    color: "#dcfce7",
-  },
-  warning: {
-    fillColor: "#f59e0b",
-    color: "#fef3c7",
-  },
-  danger: {
-    fillColor: "#ef4444",
-    color: "#ffe4e6",
-  },
-  primary: {
-    fillColor: "#38bdf8",
-    color: "#e0f2fe",
-  },
+  success: { fillColor: "#22c55e", color: "#dcfce7" },
+  warning: { fillColor: "#f59e0b", color: "#fef3c7" },
+  danger: { fillColor: "#ef4444", color: "#ffe4e6" },
+  primary: { fillColor: "#38bdf8", color: "#e0f2fe" },
 };
 
 const preferenceCopy = {
-  fastest: "Trajet optimise pour le temps de parcours",
-  balanced: "Trajet equilibre entre fluidite et distance",
-  economy: "Trajet sans peage privilegie",
+  fastest: "Meilleur itineraire, trafic normal",
+  balanced: "Trajet plus stable avec zones a eviter",
+  economy: "Sans peage, un peu plus long mais plus economique",
 };
 
 function formatCoordinates(latitude, longitude) {
@@ -66,6 +49,35 @@ function updateDuration(duration, delta) {
   return `${baseValue + delta} min`;
 }
 
+function reportLabelToApiType(label) {
+  return label.toLowerCase().replace(/\s+/g, "-");
+}
+
+function renderReportGlyph(icon) {
+  switch (icon) {
+    case "cars":
+      return <span className="glyph-cars" aria-hidden="true" />;
+    case "badge":
+      return <span className="glyph-badge" aria-hidden="true" />;
+    case "burst":
+      return <span className="glyph-burst" aria-hidden="true" />;
+    case "warning":
+      return <span className="glyph-warning" aria-hidden="true">!</span>;
+    case "barrier":
+      return <span className="glyph-barrier" aria-hidden="true" />;
+    case "cone":
+      return <span className="glyph-cone" aria-hidden="true" />;
+    case "map":
+      return <span className="glyph-map" aria-hidden="true" />;
+    case "cloud":
+      return <span className="glyph-cloud" aria-hidden="true" />;
+    case "fuel":
+      return <span className="glyph-fuel" aria-hidden="true" />;
+    default:
+      return <span className="glyph-default" aria-hidden="true" />;
+  }
+}
+
 export function MapPage() {
   const [origin, setOrigin] = useState("");
   const [destination, setDestination] = useState("");
@@ -73,12 +85,20 @@ export function MapPage() {
   const [isLocating, setIsLocating] = useState(false);
   const [locationStatus, setLocationStatus] = useState("");
   const [searchStatus, setSearchStatus] = useState("");
+  const [searchStatusTone, setSearchStatusTone] = useState("neutral");
   const [userPosition, setUserPosition] = useState(null);
   const [displayedRoutes, setDisplayedRoutes] = useState(routeOptions);
   const [activeRouteId, setActiveRouteId] = useState(routeOptions[0]?.id ?? null);
   const [showDestinationSuggestions, setShowDestinationSuggestions] = useState(false);
+  const [showReportSheet, setShowReportSheet] = useState(false);
+  const [reportStatus, setReportStatus] = useState("");
+  const [alerts, setAlerts] = useState([]);
+  const [reports, setReports] = useState([]);
+  const [isSubmittingReport, setIsSubmittingReport] = useState(false);
 
   const mapCenter = useMemo(() => userPosition ?? defaultCenter, [userPosition]);
+  const activeRoute = displayedRoutes.find((route) => route.id === activeRouteId) ?? displayedRoutes[0];
+
   const filteredDestinationSuggestions = useMemo(() => {
     const normalizedDestination = destination.trim().toLowerCase();
 
@@ -94,6 +114,31 @@ export function MapPage() {
       .slice(0, 5);
   }, [destination]);
 
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadRoadData() {
+      try {
+        const [alertsData, reportsData] = await Promise.all([api.getAlerts(), api.getReports()]);
+
+        if (!cancelled) {
+          setAlerts(alertsData);
+          setReports(reportsData);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setReportStatus(error.message);
+        }
+      }
+    }
+
+    loadRoadData();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   function handleUseCurrentLocation() {
     if (!navigator.geolocation) {
       setLocationStatus("La geolocalisation n'est pas disponible sur cet appareil.");
@@ -107,7 +152,7 @@ export function MapPage() {
       ({ coords }) => {
         const nextPosition = [coords.latitude, coords.longitude];
         setUserPosition(nextPosition);
-        setOrigin(`Ma position actuelle (${formatCoordinates(coords.latitude, coords.longitude)})`);
+        setOrigin(`Votre position (${formatCoordinates(coords.latitude, coords.longitude)})`);
         setLocationStatus("Position initiale detectee avec succes.");
         setIsLocating(false);
       },
@@ -130,85 +175,163 @@ export function MapPage() {
     const hasOrigin = normalizedOrigin.length > 0 || userPosition;
 
     if (!hasOrigin) {
+      setSearchStatusTone("error");
       setSearchStatus("Choisissez un point de depart ou utilisez votre position actuelle.");
       return;
     }
 
     if (!normalizedDestination) {
-      setSearchStatus("Saisissez une destination pour calculer un trajet.");
+      setSearchStatusTone("error");
+      setSearchStatus("Choisissez une destination pour voir les propositions d'itineraire.");
       return;
     }
 
-    const deltaByPreference = {
-      fastest: 0,
-      balanced: 3,
-      economy: 6,
-    };
+    const deltaByPreference = { fastest: 0, balanced: 2, economy: 4 };
 
     const nextRoutes = routeOptions.map((route, index) => ({
       ...route,
       duration: updateDuration(route.duration, deltaByPreference[preference] + index),
-      descriptor: `${preferenceCopy[preference]} entre ${normalizedOrigin || "votre position"} et ${normalizedDestination}`,
+      descriptor: `${preferenceCopy[preference]} via ${normalizedDestination}`,
     }));
 
     setDisplayedRoutes(nextRoutes);
     setActiveRouteId(nextRoutes[0]?.id ?? null);
     setShowDestinationSuggestions(false);
+    setSearchStatusTone("success");
     setSearchStatus(
-      `${nextRoutes.length} itineraires proposes de ${normalizedOrigin || "votre position actuelle"} vers ${normalizedDestination}.`,
+      `${nextRoutes.length} options trouvees de ${normalizedOrigin || "votre position"} vers ${normalizedDestination}.`,
     );
   }
 
   function handleSelectDestination(suggestion) {
     setDestination(`${suggestion.primary} ${suggestion.secondary}`.trim());
     setShowDestinationSuggestions(false);
+    setSearchStatusTone("neutral");
     setSearchStatus(`Destination selectionnee: ${suggestion.primary}, ${suggestion.secondary}.`);
   }
 
+  async function handleQuickReport(category) {
+    setIsSubmittingReport(true);
+
+    try {
+      const payload = await api.createReport({
+        type: reportLabelToApiType(category.label),
+        location: destination.trim() || "Position actuelle",
+        description: `Signalement rapide: ${category.label}`,
+      });
+
+      setReports((currentReports) => [payload, ...currentReports]);
+      setReportStatus(`Signalement ${category.label.toLowerCase()} envoye.`);
+      setShowReportSheet(false);
+    } catch (error) {
+      setReportStatus(error.message);
+    } finally {
+      setIsSubmittingReport(false);
+    }
+  }
+
   return (
-    <section className="page">
-      <header className="page-header">
-        <div>
-          <p className="eyebrow">Navigation</p>
-          <h2>Carte et recherche de trajet</h2>
+    <section className="driver-screen">
+      <div className="driver-map-layer">
+        <MapContainer key={mapCenter.join(",")} center={mapCenter} zoom={13} scrollWheelZoom className="driver-map">
+          <TileLayer
+            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+          />
+
+          <Polyline positions={routePolyline} pathOptions={{ color: "#5b16d0", weight: 7, opacity: 0.95 }}>
+            <Popup>Meilleur itineraire propose</Popup>
+          </Polyline>
+
+          {alertZones.map((zone) => (
+            <Circle
+              key={zone.id}
+              center={zone.center}
+              radius={zone.radius}
+              pathOptions={{ ...zoneStyles[zone.tone], fillOpacity: 0.12, weight: 2 }}
+            >
+              <Popup>{zone.label}</Popup>
+            </Circle>
+          ))}
+
+          {mapMarkers.map((marker) => (
+            <CircleMarker
+              key={marker.id}
+              center={marker.position}
+              radius={10}
+              pathOptions={{ ...markerStyles[marker.tone], weight: 2 }}
+            >
+              <Popup>
+                <strong>{marker.label}</strong>
+                <br />
+                {marker.detail}
+              </Popup>
+            </CircleMarker>
+          ))}
+
+          {userPosition ? (
+            <CircleMarker center={userPosition} radius={12} pathOptions={{ ...markerStyles.primary, weight: 3 }}>
+              <Popup>Votre position actuelle</Popup>
+            </CircleMarker>
+          ) : null}
+        </MapContainer>
+
+        <div className="driver-topbar">
+          <button type="button" className="map-fab map-fab-square" aria-label="Menu principal">
+            <span className="hamburger-lines" />
+          </button>
+          <Link to="/ministere" className="map-floating-link">
+            Admin Ministere
+          </Link>
         </div>
-      </header>
 
-      <div className="map-layout">
-        <section className="panel form-panel">
-          <div className="panel-heading">
-            <h3>Rechercher un itineraire</h3>
-            <span>Prototype UI</span>
+        {activeRoute ? (
+          <div className="route-banner">
+            <span className="route-banner-distance">{activeRoute.duration}</span>
+            <strong>{destination || "Route de Fann"}</strong>
           </div>
+        ) : null}
 
-          <form className="search-form" onSubmit={handleCalculateRoute}>
-            <label>
-              Point de depart
+        <div className="driver-side-controls">
+          <div className="speed-pod">
+            <strong>0</strong>
+            <span>km/h</span>
+          </div>
+          <button
+            type="button"
+            className="map-fab map-fab-warning"
+            onClick={() => setShowReportSheet((current) => !current)}
+            aria-label="Ouvrir le panneau de signalement"
+          >
+            +
+          </button>
+        </div>
+
+        <section className="driver-sheet">
+          <div className="sheet-grabber" />
+
+          <form className="waze-search-form" onSubmit={handleCalculateRoute}>
+            <div className="waze-search-row">
+              <span className="search-glass" aria-hidden="true" />
               <input
                 type="text"
-                placeholder="Ex: Medina"
+                className="waze-search-input"
+                placeholder="Votre position"
                 value={origin}
                 onChange={(event) => setOrigin(event.target.value)}
               />
-            </label>
+              <button type="button" className="mic-button" onClick={handleUseCurrentLocation}>
+                Fixer
+              </button>
+            </div>
 
-            <button
-              type="button"
-              className="secondary-button"
-              onClick={handleUseCurrentLocation}
-              disabled={isLocating}
-            >
-              {isLocating ? "Localisation..." : "Utiliser ma position actuelle"}
-            </button>
-
-            {locationStatus ? <p className="helper-text">{locationStatus}</p> : null}
-
-            <label>
-              Destination
-              <div className="autocomplete-field">
+            <div className="waze-search-row">
+              <span className="search-glass" aria-hidden="true" />
+              <div className="autocomplete-field waze-destination-field">
                 <input
                   type="text"
-                  placeholder="Ex: Plateau"
+                  className="waze-search-input"
+                  placeholder="Ou va-t-on ?"
                   value={destination}
                   onChange={(event) => {
                     setDestination(event.target.value);
@@ -248,128 +371,107 @@ export function MapPage() {
                   </div>
                 ) : null}
               </div>
-            </label>
+            </div>
 
-            <label>
-              Preference
-              <select value={preference} onChange={(event) => setPreference(event.target.value)}>
-                <option value="fastest">Le plus rapide</option>
+            <div className="driver-actions-row">
+              <select value={preference} onChange={(event) => setPreference(event.target.value)} className="driver-select">
+                <option value="fastest">Eviter</option>
                 <option value="balanced">Equilibre</option>
-                <option value="economy">Sans peage</option>
+                <option value="economy">Eco</option>
               </select>
-            </label>
-
-            <button type="submit" className="primary-button">
-              Calculer le trajet
-            </button>
-
-            {searchStatus ? <p className="helper-text search-feedback">{searchStatus}</p> : null}
+              <button type="submit" className="driver-primary-cta">
+                Calculer le trajet
+              </button>
+            </div>
           </form>
-        </section>
 
-        <section className="panel map-panel">
-          <div className="panel-heading">
-            <h3>Zone cartographique</h3>
-            <span>{userPosition ? "Position detectee" : "Dakar"}</span>
+          <div className="quick-destination-grid">
+            {quickDestinations.map((item) => (
+              <button key={item.id} type="button" className="quick-destination-card">
+                <strong>{item.label}</strong>
+                <span>{item.subtitle}</span>
+              </button>
+            ))}
           </div>
 
-          <div className="map-shell">
-            <MapContainer
-              key={mapCenter.join(",")}
-              center={mapCenter}
-              zoom={12}
-              scrollWheelZoom
-              className="leaflet-map"
+          {searchStatus ? (
+            <p
+              className={
+                searchStatusTone === "error"
+                  ? "helper-text search-feedback search-feedback-error"
+                  : "helper-text search-feedback search-feedback-success"
+              }
             >
-              <TileLayer
-                attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-                url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-              />
+              {searchStatus}
+            </p>
+          ) : null}
 
-              <Polyline
-                positions={routePolyline}
-                pathOptions={{ color: "#38bdf8", weight: 6, opacity: 0.8 }}
+          <div className="route-choice-list">
+            {displayedRoutes.map((route) => (
+              <button
+                key={route.id}
+                type="button"
+                className={route.id === activeRouteId ? "route-choice route-choice-active" : "route-choice"}
+                onClick={() => setActiveRouteId(route.id)}
               >
-                <Popup>Itineraire principal propose</Popup>
-              </Polyline>
+                <div className="route-choice-main">
+                  <strong>{route.duration}</strong>
+                  <span>{route.distance}</span>
+                </div>
+                <p>{route.descriptor}</p>
+              </button>
+            ))}
+          </div>
 
-              {alertZones.map((zone) => (
-                <Circle
-                  key={zone.id}
-                  center={zone.center}
-                  radius={zone.radius}
-                  pathOptions={{
-                    ...zoneStyles[zone.tone],
-                    fillOpacity: 0.18,
-                    weight: 2,
-                  }}
-                >
-                  <Popup>{zone.label}</Popup>
-                </Circle>
-              ))}
+          <div className="driver-footer-row">
+            <button type="button" className="driver-secondary-cta">
+              Partir plus tard
+            </button>
+            <button type="button" className="driver-go-cta">
+              Y aller
+            </button>
+          </div>
 
-              {mapMarkers.map((marker) => (
-                <CircleMarker
-                  key={marker.id}
-                  center={marker.position}
-                  radius={10}
-                  pathOptions={{
-                    ...markerStyles[marker.tone],
-                    weight: 2,
-                  }}
-                >
-                  <Popup>
-                    <strong>{marker.label}</strong>
-                    <br />
-                    {marker.detail}
-                  </Popup>
-                </CircleMarker>
-              ))}
-
-              {userPosition ? (
-                <CircleMarker
-                  center={userPosition}
-                  radius={11}
-                  pathOptions={{
-                    ...markerStyles.primary,
-                    weight: 3,
-                  }}
-                >
-                  <Popup>Votre position actuelle</Popup>
-                </CircleMarker>
-              ) : null}
-            </MapContainer>
-
-            <div className="map-overlay">
-              <span className="chip chip-primary">Ma position</span>
-              <span className="chip chip-danger">Incident critique</span>
-              <span className="chip chip-warning">Trafic dense</span>
-              <span className="chip chip-success">Alerte officielle</span>
+          <div className="road-feed">
+            <div className="road-feed-card">
+              <strong>{alerts.length}</strong>
+              <span>alertes officielles</span>
+            </div>
+            <div className="road-feed-card">
+              <strong>{reports.length}</strong>
+              <span>signalements recents</span>
             </div>
           </div>
         </section>
-      </div>
 
-      <section className="panel">
-        <div className="panel-heading">
-          <h3>Itineraires proposes</h3>
-          <span>{displayedRoutes.length} options</span>
-        </div>
-        <div className="route-grid">
-          {displayedRoutes.map((route) => (
-            <article
-              key={route.id}
-              className={route.id === activeRouteId ? "route-card route-card-active" : "route-card"}
-            >
-              <h4>{route.title}</h4>
-              <p>
-                {route.duration} - {route.distance}
-              </p>
-              <small>{route.descriptor}</small>
-            </article>
-          ))}
-        </div>
-      </section>
+        {showReportSheet ? (
+          <section className="report-sheet">
+            <div className="panel-heading">
+              <h3>Que voyez-vous ?</h3>
+              <button type="button" className="sheet-close" onClick={() => setShowReportSheet(false)}>
+                ×
+              </button>
+            </div>
+
+            <div className="report-category-grid">
+              {reportCategories.map((category) => (
+                <button
+                  key={category.id}
+                  type="button"
+                  className="report-category-card"
+                  onClick={() => handleQuickReport(category)}
+                  disabled={isSubmittingReport}
+                >
+                  <span className="report-category-icon">{renderReportGlyph(category.icon)}</span>
+                  <span>{category.label}</span>
+                </button>
+              ))}
+            </div>
+
+            {reportStatus ? <p className="helper-text search-feedback search-feedback-success">{reportStatus}</p> : null}
+          </section>
+        ) : null}
+      </div>
     </section>
   );
 }

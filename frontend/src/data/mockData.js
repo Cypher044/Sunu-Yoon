@@ -80,6 +80,24 @@ export const destinationSuggestions = [
   },
 ];
 
+export const quickDestinations = [
+  { id: "quick-home", label: "Home", subtitle: "Mermoz" },
+  { id: "quick-work", label: "Travail", subtitle: "Plateau" },
+  { id: "quick-new", label: "Nouveau", subtitle: "Ajouter un favori" },
+];
+
+export const reportCategories = [
+  { id: "embouteillage", label: "Embouteillage", icon: "cars" },
+  { id: "police", label: "Police", icon: "badge" },
+  { id: "accident", label: "Accident", icon: "burst" },
+  { id: "danger", label: "Danger", icon: "warning" },
+  { id: "route-fermee", label: "Route fermee", icon: "barrier" },
+  { id: "voie-bloquee", label: "Voie bloquee", icon: "cone" },
+  { id: "probleme-carte", label: "Probleme carte", icon: "map" },
+  { id: "mauvais-temps", label: "Mauvais temps", icon: "cloud" },
+  { id: "prix-carburant", label: "Prix carburant", icon: "fuel" },
+];
+
 export const mapMarkers = [
   {
     id: "marker-1",

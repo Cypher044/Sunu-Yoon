@@ -1,7 +1,7 @@
-import dotenv from "dotenv";
 import { createApp } from "./app.js";
+import { loadEnv } from "./config/load-env.js";
 
-dotenv.config();
+loadEnv();
 
 const app = createApp();
 const port = Number(process.env.PORT ?? 4000);
