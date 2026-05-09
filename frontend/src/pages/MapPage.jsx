@@ -69,6 +69,18 @@ function normalizeSearchValue(value) {
     .replace(/[\u0300-\u036f]/g, "");
 }
 
+function getAlertZoneTone(type) {
+  if (type === "fermeture") {
+    return "danger";
+  }
+
+  if (type === "deviation" || type === "travaux") {
+    return "warning";
+  }
+
+  return "success";
+}
+
 function MapViewportController({ routeCoordinates, originCoordinates, destinationCoordinates }) {
   const map = useMap();
 
@@ -137,6 +149,30 @@ export function MapPage() {
   const activeRoute = displayedRoutes.find((route) => route.id === activeRouteId) ?? displayedRoutes[0];
   const originCoordinates = originPlace?.coordinates ?? userPosition ?? null;
   const destinationCoordinates = destinationPlace?.coordinates ?? null;
+  const visibleAlertZones = useMemo(() => {
+    const officialZones = alerts
+      .filter((alert) => alert.zone?.center)
+      .map((alert) => ({
+        id: alert.id,
+        tone: getAlertZoneTone(alert.type),
+        center: [alert.zone.center.lat, alert.zone.center.lng],
+        radius: alert.zone.radiusMeters,
+        title: alert.title,
+        location: alert.location,
+        description: alert.description,
+      }));
+
+    if (officialZones.length > 0) {
+      return officialZones;
+    }
+
+    return alertZones.map((zone) => ({
+      ...zone,
+      title: zone.label,
+      location: zone.label,
+      description: null,
+    }));
+  }, [alerts]);
 
   function findLocalSuggestions(query) {
     const normalizedQuery = normalizeSearchValue(query);
@@ -494,14 +530,24 @@ export function MapPage() {
             </Marker>
           ) : null}
 
-          {alertZones.map((zone) => (
+          {visibleAlertZones.map((zone) => (
             <Circle
               key={zone.id}
               center={zone.center}
               radius={zone.radius}
               pathOptions={{ ...zoneStyles[zone.tone], fillOpacity: 0.12, weight: 2 }}
             >
-              <Popup>{zone.label}</Popup>
+              <Popup>
+                <strong>{zone.title}</strong>
+                <br />
+                {zone.location}
+                {zone.description ? (
+                  <>
+                    <br />
+                    {zone.description}
+                  </>
+                ) : null}
+              </Popup>
             </Circle>
           ))}
 

@@ -1,6 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AlertZonePicker } from "../components/AlertZonePicker";
 import { ReportIcon } from "../components/ReportIcon";
 import { api } from "../lib/api";
+
+const DEFAULT_ZONE_RADIUS_METERS = 600;
 
 function formatAlertSchedule(alert) {
   if (!alert.startsAt && !alert.endsAt) {
@@ -22,16 +25,27 @@ function formatAlertSchedule(alert) {
   return alert.startsAt ? `Debut ${formatDate(alert.startsAt)}` : `Fin ${formatDate(alert.endsAt)}`;
 }
 
+function formatZoneCoordinates(center) {
+  return `${center.lat.toFixed(5)}, ${center.lng.toFixed(5)}`;
+}
+
+function formatZoneRadius(radiusMeters) {
+  return `${Math.round(radiusMeters)} m`;
+}
+
 export function AlertsPage() {
   const [type, setType] = useState("travaux");
-  const [location, setLocation] = useState("");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [alerts, setAlerts] = useState([]);
   const [reports, setReports] = useState([]);
   const [statusMessage, setStatusMessage] = useState("");
+  const [statusTone, setStatusTone] = useState("success");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+  const [selectedZone, setSelectedZone] = useState(null);
+  const [isResolvingZoneLabel, setIsResolvingZoneLabel] = useState(false);
+  const zoneLookupRef = useRef(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -45,6 +59,7 @@ export function AlertsPage() {
         }
       } catch (error) {
         if (!cancelled) {
+          setStatusTone("error");
           setStatusMessage(error.message);
         }
       } finally {
@@ -61,11 +76,63 @@ export function AlertsPage() {
     };
   }, []);
 
+  async function resolveZoneLabel(center) {
+    const lookupId = ++zoneLookupRef.current;
+    setIsResolvingZoneLabel(true);
+
+    try {
+      const reverse = await api.reverseSearch(center.lat, center.lng);
+
+      if (lookupId !== zoneLookupRef.current) {
+        return;
+      }
+
+      const nextLabel = reverse.name || reverse.displayName || `Zone (${formatZoneCoordinates(center)})`;
+
+      setSelectedZone((currentZone) =>
+        currentZone
+          ? {
+              ...currentZone,
+              label: nextLabel,
+            }
+          : currentZone,
+      );
+    } catch {
+      // no-op: fallback label based on coordinates remains visible
+    } finally {
+      if (lookupId === zoneLookupRef.current) {
+        setIsResolvingZoneLabel(false);
+      }
+    }
+  }
+
+  function handleZoneSelect(center) {
+    const nextZone = {
+      center,
+      radiusMeters: selectedZone?.radiusMeters ?? DEFAULT_ZONE_RADIUS_METERS,
+      label: `Zone (${formatZoneCoordinates(center)})`,
+    };
+
+    setSelectedZone(nextZone);
+    setStatusTone("success");
+    setStatusMessage("Zone selectionnee sur la carte. Ajustez le rayon puis publiez.");
+    void resolveZoneLabel(center);
+  }
+
+  function handleClearZone() {
+    zoneLookupRef.current += 1;
+    setIsResolvingZoneLabel(false);
+    setSelectedZone(null);
+    setStatusTone("success");
+    setStatusMessage("Zone effacee.");
+  }
+
   async function handleSubmit(event) {
     event.preventDefault();
 
-    if (!title.trim() || !location.trim()) {
-      setStatusMessage("Renseignez le titre et la zone concernee avant de publier.");
+    if (!title.trim() || !selectedZone) {
+      setStatusTone("error");
+      setStatusMessage("Renseignez le titre et selectionnez la zone concernee sur la carte.");
       return;
     }
 
@@ -75,17 +142,22 @@ export function AlertsPage() {
       const createdAlert = await api.createAlert({
         title,
         type,
-        location,
+        location: selectedZone.label,
+        zone: selectedZone,
         description,
       });
 
       setAlerts((currentAlerts) => [createdAlert, ...currentAlerts]);
       setTitle("");
-      setLocation("");
       setDescription("");
       setType("travaux");
+      zoneLookupRef.current += 1;
+      setIsResolvingZoneLabel(false);
+      setSelectedZone(null);
+      setStatusTone("success");
       setStatusMessage(`Alerte publiee pour ${createdAlert.location}.`);
     } catch (error) {
+      setStatusTone("error");
       setStatusMessage(error.message);
     } finally {
       setIsSubmitting(false);
@@ -160,15 +232,56 @@ export function AlertsPage() {
               </select>
             </label>
 
-            <label>
-              Zone concernee
-              <input
-                type="text"
-                placeholder="Ex: Avenue Cheikh Anta Diop"
-                value={location}
-                onChange={(event) => setLocation(event.target.value)}
-              />
-            </label>
+            <div className="search-form-field">
+              <span>Zone concernee</span>
+              <div className="alert-zone-picker">
+                <div className="alert-zone-toolbar">
+                  <span className="helper-text">Cliquez directement sur la carte pour definir le centre.</span>
+                  {selectedZone ? (
+                    <button type="button" className="alert-zone-clear" onClick={handleClearZone}>
+                      Effacer
+                    </button>
+                  ) : null}
+                </div>
+
+                <AlertZonePicker value={selectedZone} onSelect={handleZoneSelect} />
+
+                <div className="alert-zone-range">
+                  <div className="alert-zone-toolbar">
+                    <strong>Rayon de diffusion</strong>
+                    <span>{formatZoneRadius(selectedZone?.radiusMeters ?? DEFAULT_ZONE_RADIUS_METERS)}</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="200"
+                    max="5000"
+                    step="50"
+                    value={selectedZone?.radiusMeters ?? DEFAULT_ZONE_RADIUS_METERS}
+                    disabled={!selectedZone}
+                    onChange={(event) =>
+                      setSelectedZone((currentZone) =>
+                        currentZone
+                          ? {
+                              ...currentZone,
+                              radiusMeters: Number(event.target.value),
+                            }
+                          : currentZone,
+                      )
+                    }
+                  />
+                </div>
+
+                <div className="alert-zone-summary">
+                  <strong>{selectedZone?.label ?? "Aucune zone selectionnee"}</strong>
+                  <span>
+                    {selectedZone
+                      ? `Centre ${formatZoneCoordinates(selectedZone.center)}`
+                      : "Selectionnez la zone de diffusion officielle sur la carte."}
+                  </span>
+                  {isResolvingZoneLabel ? <span>Recherche de l'intitule cartographique...</span> : null}
+                </div>
+              </div>
+            </div>
 
             <label>
               Description
@@ -184,7 +297,17 @@ export function AlertsPage() {
               {isSubmitting ? "Publication..." : "Publier l'alerte"}
             </button>
 
-            {statusMessage ? <p className="helper-text search-feedback search-feedback-success">{statusMessage}</p> : null}
+            {statusMessage ? (
+              <p
+                className={
+                  statusTone === "error"
+                    ? "helper-text search-feedback search-feedback-error"
+                    : "helper-text search-feedback search-feedback-success"
+                }
+              >
+                {statusMessage}
+              </p>
+            ) : null}
           </form>
         </section>
 
@@ -202,7 +325,10 @@ export function AlertsPage() {
                   <span className="ministere-badge">{alert.type}</span>
                 </div>
                 <p>{alert.location}</p>
-                <small>{formatAlertSchedule(alert)}</small>
+                <small>
+                  {formatAlertSchedule(alert)}
+                  {alert.zone ? ` - Rayon ${formatZoneRadius(alert.zone.radiusMeters)}` : ""}
+                </small>
                 {alert.description ? <span className="ministere-note">{alert.description}</span> : null}
               </article>
             ))}
