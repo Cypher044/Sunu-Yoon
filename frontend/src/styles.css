@@ -250,6 +250,132 @@ textarea {
   gap: 0.85rem;
 }
 
+.report-type-preview {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 0.9rem;
+  align-items: center;
+  padding: 0.9rem 1rem;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  border-radius: 18px;
+  background: #f8fafc;
+}
+
+.report-type-preview-icon,
+.report-row-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: #f3f5fa;
+}
+
+.report-type-preview-icon {
+  width: 72px;
+  height: 72px;
+}
+
+.report-type-preview-copy {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.report-type-preview-copy strong,
+.report-row-copy strong {
+  color: #0f172a;
+}
+
+.report-type-chip-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.report-type-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 16px;
+  background: #fff;
+  color: #0f172a;
+  text-align: left;
+  cursor: pointer;
+}
+
+.report-type-chip-active {
+  border-color: rgba(29, 155, 240, 0.4);
+  background: #eff8ff;
+  box-shadow: 0 0 0 1px rgba(29, 155, 240, 0.14);
+}
+
+.report-type-chip-icon {
+  width: 42px;
+  height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: #f3f5fa;
+  flex-shrink: 0;
+}
+
+.report-type-svg {
+  width: 42px;
+  height: 42px;
+}
+
+.report-type-chip-svg {
+  width: 24px;
+  height: 24px;
+}
+
+.report-row {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) auto;
+  gap: 0.9rem;
+  align-items: center;
+  padding: 0.95rem 1rem;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  border-radius: 18px;
+  background: #fff;
+}
+
+.report-row-icon {
+  width: 56px;
+  height: 56px;
+}
+
+.report-row-svg {
+  width: 30px;
+  height: 30px;
+}
+
+.report-row-copy {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.report-row-copy p,
+.report-row-copy small {
+  margin: 0;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.4rem 0.7rem;
+  border-radius: 999px;
+  background: rgba(29, 155, 240, 0.1);
+  color: #0369a1;
+  font-size: 0.82rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
 .ministere-alert-row {
   padding: 1rem;
   display: grid;
@@ -300,6 +426,30 @@ textarea {
 .leaflet-popup-tip {
   background: #fff;
   color: #0f172a;
+}
+
+.custom-map-pin {
+  background: transparent;
+  border: none;
+}
+
+.custom-map-pin-core {
+  position: relative;
+  width: 22px;
+  height: 22px;
+  border-radius: 50% 50% 50% 0;
+  background: linear-gradient(135deg, #1d9bf0, #5b16d0);
+  border: 3px solid #fff;
+  transform: rotate(-45deg);
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.24);
+}
+
+.custom-map-pin-core::after {
+  content: "";
+  position: absolute;
+  inset: 5px;
+  border-radius: 50%;
+  background: #fff;
 }
 
 .driver-topbar {
@@ -578,9 +728,15 @@ textarea {
   border-bottom: none;
 }
 
+.suggestion-status {
+  color: #64748b;
+  cursor: default;
+}
+
 .suggestion-copy {
   display: grid;
   gap: 0.18rem;
+  position: relative;
 }
 
 .suggestion-copy strong {
@@ -626,6 +782,70 @@ textarea {
   width: 5px;
   height: 2px;
   background: #6b7280;
+}
+
+.suggestion-icon-exact {
+  background-color: #10b981;
+  border-color: #10b981;
+}
+
+.suggestion-icon-exact::after {
+  content: "✓";
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: white;
+  font-size: 10px;
+  font-weight: bold;
+}
+
+.suggestion-icon-prefix {
+  background-color: #f59e0b;
+  border-color: #f59e0b;
+}
+
+.suggestion-icon-prefix::after {
+  content: "→";
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: white;
+  font-size: 10px;
+  font-weight: bold;
+}
+
+.suggestion-icon-popular {
+  background-color: #ef4444;
+  border-color: #ef4444;
+}
+
+.suggestion-icon-popular::after {
+  content: "★";
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: white;
+  font-size: 10px;
+  font-weight: bold;
+}
+
+.suggestion-score {
+  position: absolute;
+  right: 0.5rem;
+  top: 0.5rem;
+  background: rgba(91, 22, 208, 0.1);
+  color: #5b16d0;
+  font-size: 0.65rem;
+  font-weight: 600;
+  padding: 0.15rem 0.35rem;
+  border-radius: 0.25rem;
+  border: 1px solid rgba(91, 22, 208, 0.2);
 }
 
 .route-choice-list {
@@ -752,6 +972,87 @@ textarea {
   justify-content: center;
   border-radius: 50%;
   background: #f3f5fa;
+}
+
+.icon-svg {
+  width: 48px;
+  height: 48px;
+  display: block;
+}
+
+.emoji-icon {
+  font-size: 2.5rem;
+  line-height: 1;
+}
+
+/* Icônes flottantes de signalement style Waze */
+.floating-report-icons {
+  position: absolute;
+  right: 10px;
+  bottom: 120px;
+  z-index: 1000;
+  pointer-events: none;
+}
+
+.floating-icon-btn {
+  position: absolute;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.95);
+  border: 2px solid #e0e0e0;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+  cursor: pointer;
+  pointer-events: all;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s ease;
+  backdrop-filter: blur(4px);
+}
+
+.floating-icon-btn:hover {
+  transform: scale(1.1);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  background: rgba(255, 255, 255, 1);
+}
+
+.floating-icon-btn:active {
+  transform: scale(0.95);
+}
+
+.floating-icon {
+  font-size: 1.5rem;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.floating-report-status {
+  position: absolute;
+  top: 80px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(76, 175, 80, 0.95);
+  color: white;
+  padding: 12px 20px;
+  border-radius: 24px;
+  font-size: 0.9rem;
+  font-weight: 500;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+  z-index: 1001;
+  backdrop-filter: blur(4px);
+  animation: slideDown 0.3s ease-out;
+}
+
+@keyframes slideDown {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
 }
 
 .glyph-cars,
@@ -974,6 +1275,10 @@ textarea {
   .driver-side-controls {
     bottom: 24rem;
   }
+
+  .report-type-chip-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (max-width: 768px) {
@@ -1008,5 +1313,16 @@ textarea {
   .suggestions-panel {
     left: -1.7rem;
     right: -3.4rem;
+  }
+
+  .report-type-preview,
+  .report-row {
+    grid-template-columns: 1fr;
+  }
+
+  .report-type-preview-icon,
+  .report-row-icon {
+    width: 60px;
+    height: 60px;
   }
 }

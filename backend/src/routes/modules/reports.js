@@ -1,7 +1,23 @@
 import { Router } from "express";
 import { runQuery } from "../../db/pool.js";
+import { resolveReportIconKey, VALID_REPORT_ICON_KEYS } from "../../utils/report-icons.js";
 
 export const reportsRouter = Router();
+
+function mapReportRow(row) {
+  return {
+    id: `REP-${row.id}`,
+    dbId: row.id,
+    type: row.report_type,
+    iconKey: row.icon_key || resolveReportIconKey(row.report_type),
+    location: row.location_label,
+    status: row.status,
+    description: row.description,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    author: "Usager",
+  };
+}
 
 reportsRouter.get("/", async (_request, response, next) => {
   try {
@@ -10,6 +26,7 @@ reportsRouter.get("/", async (_request, response, next) => {
         select
           id,
           report_type,
+          icon_key,
           status,
           description,
           location_label,
@@ -20,19 +37,7 @@ reportsRouter.get("/", async (_request, response, next) => {
       `,
     );
 
-    response.json(
-      result.rows.map((row) => ({
-        id: `REP-${row.id}`,
-        dbId: row.id,
-        type: row.report_type,
-        location: row.location_label,
-        status: row.status,
-        description: row.description,
-        createdAt: row.created_at,
-        updatedAt: row.updated_at,
-        author: "Usager",
-      })),
-    );
+    response.json(result.rows.map(mapReportRow));
   } catch (error) {
     next(error);
   }
@@ -40,7 +45,7 @@ reportsRouter.get("/", async (_request, response, next) => {
 
 reportsRouter.post("/", async (request, response, next) => {
   try {
-    const { type, location, description } = request.body ?? {};
+    const { type, location, description, iconKey } = request.body ?? {};
 
     if (!type?.trim() || !location?.trim()) {
       return response.status(400).json({
@@ -48,40 +53,32 @@ reportsRouter.post("/", async (request, response, next) => {
       });
     }
 
+    const resolvedIconKey = VALID_REPORT_ICON_KEYS.has(iconKey) ? iconKey : resolveReportIconKey(type);
+
     const result = await runQuery(
       `
         insert into incident_reports (
           report_type,
+          icon_key,
           status,
           description,
           location_label
         )
-        values ($1, 'pending', $2, $3)
+        values ($1, $2, 'pending', $3, $4)
         returning
           id,
           report_type,
+          icon_key,
           status,
           description,
           location_label,
           created_at,
           updated_at
       `,
-      [type.trim(), description?.trim() || null, location.trim()],
+      [type.trim(), resolvedIconKey, description?.trim() || null, location.trim()],
     );
 
-    const row = result.rows[0];
-
-    return response.status(201).json({
-      id: `REP-${row.id}`,
-      dbId: row.id,
-      type: row.report_type,
-      location: row.location_label,
-      status: row.status,
-      description: row.description,
-      createdAt: row.created_at,
-      updatedAt: row.updated_at,
-      author: "Usager",
-    });
+    return response.status(201).json(mapReportRow(result.rows[0]));
   } catch (error) {
     return next(error);
   }

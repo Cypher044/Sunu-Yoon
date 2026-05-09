@@ -10,10 +10,13 @@
     "db:check": "node src/scripts/check-db.js"
   },
   "dependencies": {
+    "@turf/turf": "^7.3.5",
     "cors": "^2.8.5",
     "dotenv": "^16.5.0",
     "express": "^5.1.0",
+    "graphlib": "^2.1.8",
     "morgan": "^1.10.0",
-    "pg": "^8.20.0"
+    "pg": "^8.20.0",
+    "xml2js": "^0.6.2"
   }
 }

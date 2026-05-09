@@ -1,4 +1,4 @@
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://127.0.0.1:4000/api";
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://127.0.0.1:4012/api";
 
 async function request(path, options = {}) {
   const response = await fetch(`${API_BASE_URL}${path}`, {
@@ -40,6 +40,18 @@ export const api = {
   },
   createReport(payload) {
     return request("/reports", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+  searchPlaces(query) {
+    return request(`/search?q=${encodeURIComponent(query)}`);
+  },
+  reverseSearch(lat, lon) {
+    return request(`/search/reverse?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}`);
+  },
+  calculateRoute(payload) {
+    return request("/routing/route", {
       method: "POST",
       body: JSON.stringify(payload),
     });

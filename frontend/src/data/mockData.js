@@ -30,54 +30,18 @@ export const routeOptions = [
 ];
 
 export const destinationSuggestions = [
-  {
-    id: "dest-1",
-    primary: "Villa 62 Mermoz Pyrotechnique",
-    secondary: "Dakar",
-    kind: "recent",
-  },
-  {
-    id: "dest-2",
-    primary: "Mermoz-Sacre-Coeur",
-    secondary: "Dakar",
-    kind: "place",
-  },
-  {
-    id: "dest-3",
-    primary: "Mermoz",
-    secondary: "Dakar",
-    kind: "place",
-  },
-  {
-    id: "dest-4",
-    primary: "Mermoz La Pointe",
-    secondary: "Dakar",
-    kind: "place",
-  },
-  {
-    id: "dest-5",
-    primary: "Mermoz Rawane Mbaye",
-    secondary: "Dakar",
-    kind: "place",
-  },
-  {
-    id: "dest-6",
-    primary: "Plateau",
-    secondary: "Dakar",
-    kind: "district",
-  },
-  {
-    id: "dest-7",
-    primary: "Medina",
-    secondary: "Dakar",
-    kind: "district",
-  },
-  {
-    id: "dest-8",
-    primary: "Ouakam",
-    secondary: "Dakar",
-    kind: "district",
-  },
+  { id: "dest-1", primary: "Villa 62 Mermoz Pyrotechnique", secondary: "Dakar", kind: "recent", lat: 14.7068, lon: -17.4756 },
+  { id: "dest-2", primary: "Mermoz-Sacre-Coeur", secondary: "Dakar", kind: "place", lat: 14.7062, lon: -17.4724 },
+  { id: "dest-3", primary: "Mermoz", secondary: "Dakar", kind: "place", lat: 14.7065, lon: -17.4677 },
+  { id: "dest-4", primary: "Mermoz La Pointe", secondary: "Dakar", kind: "place", lat: 14.7111, lon: -17.4852 },
+  { id: "dest-5", primary: "Mermoz Rawane Mbaye", secondary: "Dakar", kind: "place", lat: 14.7041, lon: -17.4713 },
+  { id: "dest-6", primary: "Plateau", secondary: "Dakar", kind: "district", lat: 14.6704, lon: -17.4339 },
+  { id: "dest-7", primary: "Medina", secondary: "Dakar", kind: "district", lat: 14.6846, lon: -17.4517 },
+  { id: "dest-8", primary: "Ouakam", secondary: "Dakar", kind: "district", lat: 14.7245, lon: -17.4943 },
+  { id: "dest-9", primary: "Colobane", secondary: "Dakar", kind: "district", lat: 14.6935, lon: -17.4462 },
+  { id: "dest-10", primary: "Fann", secondary: "Dakar", kind: "district", lat: 14.6931, lon: -17.4638 },
+  { id: "dest-11", primary: "Point E", secondary: "Dakar", kind: "district", lat: 14.6939, lon: -17.4564 },
+  { id: "dest-12", primary: "VDN", secondary: "Dakar", kind: "road", lat: 14.7302, lon: -17.4574 },
 ];
 
 export const quickDestinations = [
@@ -87,15 +51,18 @@ export const quickDestinations = [
 ];
 
 export const reportCategories = [
-  { id: "embouteillage", label: "Embouteillage", icon: "cars" },
-  { id: "police", label: "Police", icon: "badge" },
-  { id: "accident", label: "Accident", icon: "burst" },
-  { id: "danger", label: "Danger", icon: "warning" },
+  { id: "embouteillage", label: "Embouteillage", icon: "traffic" },
+  { id: "police", label: "Police", icon: "police" },
+  { id: "accident", label: "Accident", icon: "accident" },
+  { id: "danger", label: "Danger", icon: "danger" },
   { id: "route-fermee", label: "Route fermee", icon: "barrier" },
   { id: "voie-bloquee", label: "Voie bloquee", icon: "cone" },
-  { id: "probleme-carte", label: "Probleme carte", icon: "map" },
-  { id: "mauvais-temps", label: "Mauvais temps", icon: "cloud" },
-  { id: "prix-carburant", label: "Prix carburant", icon: "fuel" },
+  { id: "probleme-carte", label: "Probleme carte", icon: "map-problem" },
+  { id: "mauvais-temps", label: "Mauvais temps", icon: "weather" },
+  { id: "prix-carburant", label: "Prix du carburant", icon: "fuel" },
+  { id: "assistance", label: "Assistance sur la route", icon: "assistance" },
+  { id: "lieu", label: "Lieu", icon: "place" },
+  { id: "debogage", label: "Debogage", icon: "bug" },
 ];
 
 export const mapMarkers = [
@@ -150,7 +117,7 @@ export const reports = [
   {
     id: "REP-101",
     type: "Embouteillage",
-    location: "Rond-point Liberté 6",
+    location: "Rond-point Liberte 6",
     status: "En attente",
     author: "A. Ndiaye",
     createdAt: "10:14",

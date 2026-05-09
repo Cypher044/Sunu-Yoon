@@ -1,0 +1,261 @@
+/* Styles pour le composant PlaceAutocomplete */
+
+.place-autocomplete {
+  position: relative;
+  width: 100%;
+}
+
+.place-autocomplete input {
+  transition: all 0.2s ease;
+}
+
+.place-autocomplete input:focus {
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+}
+
+.place-autocomplete input:disabled {
+  background-color: #f9fafb;
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+/* Dropdown des suggestions */
+.place-autocomplete .absolute {
+  animation: slideDown 0.2s ease-out;
+}
+
+@keyframes slideDown {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Suggestions hover et sélection */
+.place-autocomplete .hover\\:bg-gray-50:hover {
+  background-color: #f9fafb;
+}
+
+.place-autocomplete .bg-blue-50 {
+  background-color: #eff6ff;
+}
+
+.place-autocomplete .border-blue-500 {
+  border-left-color: #3b82f6;
+}
+
+.place-autocomplete .border-transparent {
+  border-left-color: transparent;
+}
+
+/* Scrollbar personnalisée */
+.place-autocomplete .overflow-y-auto::-webkit-scrollbar {
+  width: 6px;
+}
+
+.place-autocomplete .overflow-y-auto::-webkit-scrollbar-track {
+  background: #f1f5f9;
+  border-radius: 3px;
+}
+
+.place-autocomplete .overflow-y-auto::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 3px;
+}
+
+.place-autocomplete .overflow-y-auto::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+/* Animation de chargement */
+.place-autocomplete .animate-spin {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* États d'erreur */
+.place-autocomplete .text-red-500 {
+  color: #ef4444;
+}
+
+.place-autocomplete .text-red-600 {
+  color: #dc2626;
+}
+
+.place-autocomplete .text-blue-500 {
+  color: #3b82f6;
+}
+
+/* Responsive */
+@media (max-width: 640px) {
+  .place-autocomplete .absolute {
+    max-height: 60vh;
+  }
+  
+  .place-autocomplete .text-xs {
+    font-size: 0.75rem;
+  }
+}
+
+/* Focus trap pour l'accessibilité */
+.place-autocomplete input:focus + div .absolute {
+  z-index: 1000;
+}
+
+/* Styles pour l'exemple */
+.autocomplete-example {
+  min-height: 100vh;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  padding: 2rem;
+}
+
+.autocomplete-example .max-w-4xl {
+  margin: 0 auto;
+}
+
+/* Animation pour les cartes de résultat */
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.autocomplete-example .bg-gray-50 {
+  animation: fadeIn 0.3s ease-out;
+}
+
+/* Badges et tags */
+.autocomplete-example .rounded-full {
+  transition: all 0.2s ease;
+}
+
+.autocomplete-example .rounded-full:hover {
+  transform: scale(1.05);
+}
+
+/* Boutons */
+.autocomplete-example button {
+  transition: all 0.2s ease;
+}
+
+.autocomplete-example button:not(:disabled):hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+}
+
+.autocomplete-example button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+/* Grilles responsives */
+.autocomplete-example .grid {
+  gap: 1rem;
+}
+
+@media (min-width: 768px) {
+  .autocomplete-example .md\\:grid-cols-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* Code monospace */
+.autocomplete-example .font-mono {
+  font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
+  font-size: 0.875rem;
+}
+
+/* Sections d'information */
+.autocomplete-example .bg-white {
+  border: 1px solid #e5e7eb;
+  transition: all 0.2s ease;
+}
+
+.autocomplete-example .bg-white:hover {
+  border-color: #d1d5db;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+/* Instructions */
+.autocomplete-example .bg-blue-50 {
+  background-color: #eff6ff;
+  border-left: 4px solid #3b82f6;
+}
+
+.autocomplete-example .bg-blue-50 ul {
+  margin: 0;
+  padding-left: 1.5rem;
+}
+
+.autocomplete-example .bg-blue-50 li {
+  margin-bottom: 0.25rem;
+}
+
+/* État de chargement global */
+.loading-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(255, 255, 255, 0.8);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 9999;
+}
+
+/* Messages de notification */
+.notification {
+  position: fixed;
+  top: 1rem;
+  right: 1rem;
+  padding: 1rem 1.5rem;
+  border-radius: 0.5rem;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  z-index: 1000;
+  animation: slideIn 0.3s ease-out;
+}
+
+@keyframes slideIn {
+  from {
+    transform: translateX(100%);
+    opacity: 0;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+.notification.success {
+  background-color: #10b981;
+  color: white;
+}
+
+.notification.error {
+  background-color: #ef4444;
+  color: white;
+}
+
+.notification.info {
+  background-color: #3b82f6;
+  color: white;
+}

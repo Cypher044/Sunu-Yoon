@@ -9,7 +9,13 @@ export function createApp() {
 
   app.use(
     cors({
-      origin: process.env.FRONTEND_URL ?? "http://127.0.0.1:4174",
+      origin: [
+        "http://127.0.0.1:4174",
+        "http://127.0.0.1:4175",
+        "http://localhost:4174",
+        "http://localhost:4175",
+        process.env.FRONTEND_URL
+      ].filter(Boolean),
     }),
   );
   app.use(express.json());

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { ReportIcon } from "../components/ReportIcon";
 import { api } from "../lib/api";
 
 function formatAlertSchedule(alert) {
@@ -27,6 +28,7 @@ export function AlertsPage() {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [alerts, setAlerts] = useState([]);
+  const [reports, setReports] = useState([]);
   const [statusMessage, setStatusMessage] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -36,9 +38,10 @@ export function AlertsPage() {
 
     async function loadAlerts() {
       try {
-        const data = await api.getAlerts();
+        const [alertsData, reportsData] = await Promise.all([api.getAlerts(), api.getReports()]);
         if (!cancelled) {
-          setAlerts(data);
+          setAlerts(alertsData);
+          setReports(reportsData);
         }
       } catch (error) {
         if (!cancelled) {
@@ -94,9 +97,19 @@ export function AlertsPage() {
       { label: "Alertes actives", value: alerts.length },
       { label: "Fermetures", value: alerts.filter((alert) => alert.type === "fermeture").length },
       { label: "Deviations", value: alerts.filter((alert) => alert.type === "deviation").length },
+      { label: "Signalements recus", value: reports.length },
     ],
-    [alerts],
+    [alerts, reports],
   );
+
+  function formatReportDate(value) {
+    return new Date(value).toLocaleString("fr-FR", {
+      day: "2-digit",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  }
 
   return (
     <section className="ministere-page">
@@ -196,6 +209,30 @@ export function AlertsPage() {
           </div>
         </section>
       </div>
+
+      <section className="panel">
+        <div className="panel-heading">
+          <h3>Signalements recents</h3>
+          <span>{isLoading ? "Chargement..." : `${reports.length} signalements`}</span>
+        </div>
+
+        <div className="stack">
+          {reports.map((report) => (
+            <article key={report.id} className="report-row">
+              <div className="report-row-icon">
+                <ReportIcon type={report.type} iconKey={report.iconKey} className="report-row-svg" />
+              </div>
+              <div className="report-row-copy">
+                <strong>{report.type}</strong>
+                <p>{report.location}</p>
+                <small>{formatReportDate(report.createdAt)}</small>
+                {report.description ? <span className="ministere-note">{report.description}</span> : null}
+              </div>
+              <span className="badge">{report.status}</span>
+            </article>
+          ))}
+        </div>
+      </section>
     </section>
   );
 }

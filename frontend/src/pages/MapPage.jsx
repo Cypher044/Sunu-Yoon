@@ -1,13 +1,17 @@
-import { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Circle,
   CircleMarker,
   MapContainer,
+  Marker,
   Polyline,
   Popup,
   TileLayer,
+  useMap,
 } from "react-leaflet";
+import L from "leaflet";
 import { Link } from "react-router-dom";
+import { ReportIcon } from "../components/ReportIcon";
 import { api } from "../lib/api";
 import {
   alertZones,
@@ -16,7 +20,6 @@ import {
   quickDestinations,
   reportCategories,
   routeOptions,
-  routePolyline,
 } from "../data/mockData";
 
 const defaultCenter = [14.7065, -17.4677];
@@ -34,48 +37,58 @@ const markerStyles = {
   primary: { fillColor: "#38bdf8", color: "#e0f2fe" },
 };
 
-const preferenceCopy = {
-  fastest: "Meilleur itineraire, trafic normal",
-  balanced: "Trajet plus stable avec zones a eviter",
-  economy: "Sans peage, un peu plus long mais plus economique",
-};
+const placeIcon = new L.DivIcon({
+  className: "custom-map-pin",
+  html: '<div class="custom-map-pin-core"></div>',
+  iconSize: [28, 28],
+  iconAnchor: [14, 28],
+});
 
 function formatCoordinates(latitude, longitude) {
   return `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`;
 }
 
-function updateDuration(duration, delta) {
-  const baseValue = Number.parseInt(duration, 10);
-  return `${baseValue + delta} min`;
+function formatMinutes(seconds) {
+  return `${Math.max(1, Math.round(seconds / 60))} min`;
+}
+
+function formatDistance(meters) {
+  const kilometers = meters / 1000;
+  return `${kilometers.toFixed(1).replace(".", ",")} km`;
 }
 
 function reportLabelToApiType(label) {
   return label.toLowerCase().replace(/\s+/g, "-");
 }
 
-function renderReportGlyph(icon) {
-  switch (icon) {
-    case "cars":
-      return <span className="glyph-cars" aria-hidden="true" />;
-    case "badge":
-      return <span className="glyph-badge" aria-hidden="true" />;
-    case "burst":
-      return <span className="glyph-burst" aria-hidden="true" />;
-    case "warning":
-      return <span className="glyph-warning" aria-hidden="true">!</span>;
-    case "barrier":
-      return <span className="glyph-barrier" aria-hidden="true" />;
-    case "cone":
-      return <span className="glyph-cone" aria-hidden="true" />;
-    case "map":
-      return <span className="glyph-map" aria-hidden="true" />;
-    case "cloud":
-      return <span className="glyph-cloud" aria-hidden="true" />;
-    case "fuel":
-      return <span className="glyph-fuel" aria-hidden="true" />;
-    default:
-      return <span className="glyph-default" aria-hidden="true" />;
-  }
+function normalizeSearchValue(value) {
+  return String(value ?? "")
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+}
+
+function MapViewportController({ routeCoordinates, originCoordinates, destinationCoordinates }) {
+  const map = useMap();
+
+  useEffect(() => {
+    if (routeCoordinates?.length) {
+      map.fitBounds(routeCoordinates, { padding: [60, 60] });
+      return;
+    }
+
+    if (destinationCoordinates) {
+      map.setView(destinationCoordinates, 15, { animate: true });
+      return;
+    }
+
+    if (originCoordinates) {
+      map.setView(originCoordinates, 15, { animate: true });
+    }
+  }, [map, routeCoordinates, originCoordinates, destinationCoordinates]);
+
+  return null;
 }
 
 export function MapPage() {
@@ -87,32 +100,59 @@ export function MapPage() {
   const [searchStatus, setSearchStatus] = useState("");
   const [searchStatusTone, setSearchStatusTone] = useState("neutral");
   const [userPosition, setUserPosition] = useState(null);
+  const [originPlace, setOriginPlace] = useState(null);
+  const [destinationPlace, setDestinationPlace] = useState(null);
+  const [originSuggestions, setOriginSuggestions] = useState([]);
+  const [destinationSuggestions, setDestinationSuggestions] = useState([]);
+  const [showOriginSuggestions, setShowOriginSuggestions] = useState(false);
+  const [showDestinationSuggestions, setShowDestinationSuggestions] = useState(false);
+  const [isSearchingOrigin, setIsSearchingOrigin] = useState(false);
+  const [isSearchingDestination, setIsSearchingDestination] = useState(false);
   const [displayedRoutes, setDisplayedRoutes] = useState(routeOptions);
   const [activeRouteId, setActiveRouteId] = useState(routeOptions[0]?.id ?? null);
-  const [showDestinationSuggestions, setShowDestinationSuggestions] = useState(false);
+  const [activeRouteCoordinates, setActiveRouteCoordinates] = useState([]);
   const [showReportSheet, setShowReportSheet] = useState(false);
   const [reportStatus, setReportStatus] = useState("");
   const [alerts, setAlerts] = useState([]);
   const [reports, setReports] = useState([]);
+  const [isResolvingRoute, setIsResolvingRoute] = useState(false);
+  const [userReports, setUserReports] = useState(() => {
+    const saved = localStorage.getItem("sunu-yoon-user-reports");
+    return saved ? JSON.parse(saved) : [];
+  });
   const [isSubmittingReport, setIsSubmittingReport] = useState(false);
+  const localPlaceSuggestions = useMemo(
+    () =>
+      destinationSuggestions.map((item) => ({
+        id: item.id,
+        name: item.primary,
+        displayName: `${item.primary}, ${item.secondary}`,
+        lat: item.lat,
+        lon: item.lon,
+        type: item.kind === "recent" ? "house" : "place",
+      })),
+    [],
+  );
 
-  const mapCenter = useMemo(() => userPosition ?? defaultCenter, [userPosition]);
   const activeRoute = displayedRoutes.find((route) => route.id === activeRouteId) ?? displayedRoutes[0];
+  const originCoordinates = originPlace?.coordinates ?? userPosition ?? null;
+  const destinationCoordinates = destinationPlace?.coordinates ?? null;
 
-  const filteredDestinationSuggestions = useMemo(() => {
-    const normalizedDestination = destination.trim().toLowerCase();
+  function findLocalSuggestions(query) {
+    const normalizedQuery = normalizeSearchValue(query);
 
-    if (!normalizedDestination) {
-      return destinationSuggestions.slice(0, 5);
+    if (normalizedQuery.length < 2) {
+      return [];
     }
 
-    return destinationSuggestions
-      .filter((suggestion) => {
-        const haystack = `${suggestion.primary} ${suggestion.secondary}`.toLowerCase();
-        return haystack.includes(normalizedDestination);
-      })
-      .slice(0, 5);
-  }, [destination]);
+    return localPlaceSuggestions
+      .filter((item) => normalizeSearchValue(`${item.name} ${item.displayName}`).includes(normalizedQuery))
+      .slice(0, 6);
+  }
+
+  useEffect(() => {
+    localStorage.setItem("sunu-yoon-user-reports", JSON.stringify(userReports));
+  }, [userReports]);
 
   useEffect(() => {
     let cancelled = false;
@@ -139,6 +179,52 @@ export function MapPage() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!showOriginSuggestions || origin.trim().length < 2) {
+      setOriginSuggestions([]);
+      return undefined;
+    }
+
+    const timeoutId = setTimeout(async () => {
+      setIsSearchingOrigin(true);
+      try {
+        const results = await api.searchPlaces(origin.trim());
+        setOriginSuggestions(results);
+      } catch (error) {
+        setOriginSuggestions([]);
+        setSearchStatusTone("error");
+        setSearchStatus(error.message);
+      } finally {
+        setIsSearchingOrigin(false);
+      }
+    }, 700);
+
+    return () => clearTimeout(timeoutId);
+  }, [origin, showOriginSuggestions]);
+
+  useEffect(() => {
+    if (!showDestinationSuggestions || destination.trim().length < 2) {
+      setDestinationSuggestions([]);
+      return undefined;
+    }
+
+    const timeoutId = setTimeout(async () => {
+      setIsSearchingDestination(true);
+      try {
+        const results = await api.searchPlaces(destination.trim());
+        setDestinationSuggestions(results);
+      } catch (error) {
+        setDestinationSuggestions([]);
+        setSearchStatusTone("error");
+        setSearchStatus(error.message);
+      } finally {
+        setIsSearchingDestination(false);
+      }
+    }, 700);
+
+    return () => clearTimeout(timeoutId);
+  }, [destination, showDestinationSuggestions]);
+
   function handleUseCurrentLocation() {
     if (!navigator.geolocation) {
       setLocationStatus("La geolocalisation n'est pas disponible sur cet appareil.");
@@ -149,10 +235,27 @@ export function MapPage() {
     setLocationStatus("Recherche de votre position...");
 
     navigator.geolocation.getCurrentPosition(
-      ({ coords }) => {
+      async ({ coords }) => {
         const nextPosition = [coords.latitude, coords.longitude];
         setUserPosition(nextPosition);
-        setOrigin(`Votre position (${formatCoordinates(coords.latitude, coords.longitude)})`);
+
+        try {
+          const reverse = await api.reverseSearch(coords.latitude, coords.longitude);
+          setOrigin(reverse.name);
+          setOriginPlace({
+            name: reverse.name,
+            displayName: reverse.displayName,
+            coordinates: [reverse.lat, reverse.lon],
+          });
+        } catch {
+          setOrigin(`Votre position (${formatCoordinates(coords.latitude, coords.longitude)})`);
+          setOriginPlace({
+            name: "Votre position",
+            displayName: formatCoordinates(coords.latitude, coords.longitude),
+            coordinates: nextPosition,
+          });
+        }
+
         setLocationStatus("Position initiale detectee avec succes.");
         setIsLocating(false);
       },
@@ -167,61 +270,167 @@ export function MapPage() {
     );
   }
 
-  function handleCalculateRoute(event) {
-    event.preventDefault();
-
-    const normalizedOrigin = origin.trim();
-    const normalizedDestination = destination.trim();
-    const hasOrigin = normalizedOrigin.length > 0 || userPosition;
-
-    if (!hasOrigin) {
-      setSearchStatusTone("error");
-      setSearchStatus("Choisissez un point de depart ou utilisez votre position actuelle.");
-      return;
-    }
-
-    if (!normalizedDestination) {
-      setSearchStatusTone("error");
-      setSearchStatus("Choisissez une destination pour voir les propositions d'itineraire.");
-      return;
-    }
-
-    const deltaByPreference = { fastest: 0, balanced: 2, economy: 4 };
-
-    const nextRoutes = routeOptions.map((route, index) => ({
-      ...route,
-      duration: updateDuration(route.duration, deltaByPreference[preference] + index),
-      descriptor: `${preferenceCopy[preference]} via ${normalizedDestination}`,
-    }));
-
-    setDisplayedRoutes(nextRoutes);
-    setActiveRouteId(nextRoutes[0]?.id ?? null);
-    setShowDestinationSuggestions(false);
-    setSearchStatusTone("success");
-    setSearchStatus(
-      `${nextRoutes.length} options trouvees de ${normalizedOrigin || "votre position"} vers ${normalizedDestination}.`,
-    );
+  function handleSelectOrigin(place) {
+    setOrigin(place.name);
+    setOriginPlace({
+      name: place.name,
+      displayName: place.displayName,
+      coordinates: [place.lat, place.lon],
+    });
+    setShowOriginSuggestions(false);
+    setSearchStatusTone("neutral");
+    setSearchStatus(`Depart selectionne: ${place.name}.`);
   }
 
-  function handleSelectDestination(suggestion) {
-    setDestination(`${suggestion.primary} ${suggestion.secondary}`.trim());
+  function handleSelectDestination(place) {
+    setDestination(place.name);
+    setDestinationPlace({
+      name: place.name,
+      displayName: place.displayName,
+      coordinates: [place.lat, place.lon],
+    });
     setShowDestinationSuggestions(false);
     setSearchStatusTone("neutral");
-    setSearchStatus(`Destination selectionnee: ${suggestion.primary}, ${suggestion.secondary}.`);
+    setSearchStatus(`Destination selectionnee: ${place.name}.`);
+  }
+
+  async function handleCalculateRoute(event) {
+    event.preventDefault();
+
+    setIsResolvingRoute(true);
+
+    let start = originCoordinates;
+    let end = destinationCoordinates;
+
+    if (!start) {
+      if (origin.trim().length >= 2) {
+        setSearchStatusTone("neutral");
+        setSearchStatus("Recherche Nominatim du point de depart...");
+
+        try {
+          const originResults = await api.searchPlaces(origin.trim());
+          if (originResults.length > 0) {
+            const firstOrigin = originResults[0];
+            setOriginPlace({
+              name: firstOrigin.name,
+              displayName: firstOrigin.displayName,
+              coordinates: [firstOrigin.lat, firstOrigin.lon],
+            });
+            start = [firstOrigin.lat, firstOrigin.lon];
+            setOrigin(firstOrigin.name);
+          }
+        } catch (error) {
+          setSearchStatusTone("error");
+          setSearchStatus(error.message);
+          setIsResolvingRoute(false);
+          return;
+        }
+      }
+
+      if (!start) {
+        setSearchStatusTone("error");
+        setSearchStatus("Choisissez un point de depart ou utilisez votre position actuelle.");
+        setIsResolvingRoute(false);
+        return;
+      }
+    }
+
+    if (!end && destination.trim()) {
+      setSearchStatusTone("neutral");
+      setSearchStatus("Recherche Nominatim de la destination...");
+
+      try {
+        const destinationResults = await api.searchPlaces(destination.trim());
+        if (destinationResults.length > 0) {
+          const firstDestination = destinationResults[0];
+          setDestinationPlace({
+            name: firstDestination.name,
+            displayName: firstDestination.displayName,
+            coordinates: [firstDestination.lat, firstDestination.lon],
+          });
+          end = [firstDestination.lat, firstDestination.lon];
+          setDestination(firstDestination.name);
+        }
+      } catch (error) {
+        setSearchStatusTone("error");
+        setSearchStatus(error.message);
+        setIsResolvingRoute(false);
+        return;
+      }
+    }
+
+    if (!end) {
+      setSearchStatusTone("error");
+      setSearchStatus("Nominatim n'a pas encore renvoye de destination exploitable.");
+      setIsResolvingRoute(false);
+      return;
+    }
+
+    try {
+      const result = await api.calculateRoute({
+        startLat: start[0],
+        startLng: start[1],
+        endLat: end[0],
+        endLng: end[1],
+        preference,
+        alternatives: true,
+      });
+
+      const nextRoutes = result.routes.map((route, index) => ({
+        id: route.id,
+        title: index === 0 ? "Meilleur itineraire" : `Alternative ${index}`,
+        duration: formatMinutes(route.durationSeconds),
+        distance: formatDistance(route.distanceMeters),
+        descriptor: route.summary || "Trajet calcule via OSRM",
+        polyline: route.geometry,
+        durationSeconds: route.durationSeconds,
+        distanceMeters: route.distanceMeters,
+      }));
+
+      setDisplayedRoutes(nextRoutes);
+      setActiveRouteId(nextRoutes[0]?.id ?? null);
+      setActiveRouteCoordinates(nextRoutes[0]?.polyline ?? []);
+      setSearchStatusTone("success");
+      setSearchStatus(
+        `${nextRoutes.length} itineraire(s) trouve(s). ${nextRoutes[0]?.distance} en ${nextRoutes[0]?.duration}.`,
+      );
+    } catch (error) {
+      setSearchStatusTone("error");
+      setSearchStatus(error.message);
+    } finally {
+      setIsResolvingRoute(false);
+    }
   }
 
   async function handleQuickReport(category) {
     setIsSubmittingReport(true);
 
     try {
-      const payload = await api.createReport({
-        type: reportLabelToApiType(category.label),
+      const newReport = {
+        id: `USER-${Date.now()}`,
+        type: category.label,
         location: destination.trim() || "Position actuelle",
-        description: `Signalement rapide: ${category.label}`,
-      });
+        position: userPosition || defaultCenter,
+        iconKey: category.icon,
+        timestamp: new Date().toISOString(),
+        status: "active",
+      };
 
-      setReports((currentReports) => [payload, ...currentReports]);
-      setReportStatus(`Signalement ${category.label.toLowerCase()} envoye.`);
+      setUserReports((currentReports) => [newReport, ...currentReports]);
+
+      try {
+        const payload = await api.createReport({
+          type: reportLabelToApiType(category.label),
+          iconKey: category.icon,
+          location: destination.trim() || "Position actuelle",
+          description: `Signalement rapide: ${category.label}`,
+        });
+        setReports((currentReports) => [payload, ...currentReports]);
+      } catch {
+        // no-op
+      }
+
+      setReportStatus(`Signalement ${category.label.toLowerCase()} ajoute a la carte.`);
       setShowReportSheet(false);
     } catch (error) {
       setReportStatus(error.message);
@@ -230,18 +439,60 @@ export function MapPage() {
     }
   }
 
+  function handleStartNavigation() {
+    if (!activeRoute?.polyline?.length) {
+      setSearchStatusTone("error");
+      setSearchStatus("Veuillez d'abord calculer un itineraire.");
+      return;
+    }
+
+    setActiveRouteCoordinates(activeRoute.polyline);
+    setSearchStatusTone("success");
+    setSearchStatus(`Navigation demarree vers ${destinationPlace?.name ?? destination} via ${activeRoute.title}.`);
+  }
+
   return (
     <section className="driver-screen">
       <div className="driver-map-layer">
-        <MapContainer key={mapCenter.join(",")} center={mapCenter} zoom={13} scrollWheelZoom className="driver-map">
+        <MapContainer center={originCoordinates ?? defaultCenter} zoom={13} scrollWheelZoom className="driver-map">
           <TileLayer
             attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
             url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
           />
 
-          <Polyline positions={routePolyline} pathOptions={{ color: "#5b16d0", weight: 7, opacity: 0.95 }}>
-            <Popup>Meilleur itineraire propose</Popup>
-          </Polyline>
+          <MapViewportController
+            routeCoordinates={activeRouteCoordinates}
+            originCoordinates={originCoordinates}
+            destinationCoordinates={destinationCoordinates}
+          />
+
+          {activeRouteCoordinates.length ? (
+            <Polyline positions={activeRouteCoordinates} pathOptions={{ color: "#5b16d0", weight: 7, opacity: 0.95 }}>
+              <Popup>Trajet calcule</Popup>
+            </Polyline>
+          ) : (
+            <Polyline positions={routeOptions[0] ? [[14.6928, -17.4467], [14.7005, -17.4533], [14.7116, -17.4621], [14.7222, -17.4708]] : []} pathOptions={{ color: "#5b16d0", weight: 7, opacity: 0.4 }} />
+          )}
+
+          {originCoordinates ? (
+            <Marker position={originCoordinates} icon={placeIcon}>
+              <Popup>
+                <strong>Depart</strong>
+                <br />
+                {originPlace?.displayName ?? origin}
+              </Popup>
+            </Marker>
+          ) : null}
+
+          {destinationCoordinates ? (
+            <Marker position={destinationCoordinates} icon={placeIcon}>
+              <Popup>
+                <strong>Destination</strong>
+                <br />
+                {destinationPlace?.displayName ?? destination}
+              </Popup>
+            </Marker>
+          ) : null}
 
           {alertZones.map((zone) => (
             <Circle
@@ -255,18 +506,30 @@ export function MapPage() {
           ))}
 
           {mapMarkers.map((marker) => (
-            <CircleMarker
-              key={marker.id}
-              center={marker.position}
-              radius={10}
-              pathOptions={{ ...markerStyles[marker.tone], weight: 2 }}
-            >
+            <CircleMarker key={marker.id} center={marker.position} radius={10} pathOptions={{ ...markerStyles[marker.tone], weight: 2 }}>
               <Popup>
                 <strong>{marker.label}</strong>
                 <br />
                 {marker.detail}
               </Popup>
             </CircleMarker>
+          ))}
+
+          {userReports.map((report) => (
+            <React.Fragment key={report.id}>
+              <CircleMarker center={report.position} radius={8} pathOptions={{ fillColor: "#ff6b6b", color: "#ffffff", weight: 2, fillOpacity: 0.9 }}>
+                <Popup>
+                  <div style={{ textAlign: "center" }}>
+                    <div style={{ marginBottom: "0.5rem" }}>
+                      <ReportIcon type={report.type} iconKey={report.iconKey} className="report-row-svg" />
+                    </div>
+                    <strong>{report.type}</strong>
+                    <br />
+                    <small>{report.location}</small>
+                  </div>
+                </Popup>
+              </CircleMarker>
+            </React.Fragment>
           ))}
 
           {userPosition ? (
@@ -288,7 +551,7 @@ export function MapPage() {
         {activeRoute ? (
           <div className="route-banner">
             <span className="route-banner-distance">{activeRoute.duration}</span>
-            <strong>{destination || "Route de Fann"}</strong>
+            <strong>{destinationPlace?.name ?? destination ?? "Route"}</strong>
           </div>
         ) : null}
 
@@ -313,15 +576,38 @@ export function MapPage() {
           <form className="waze-search-form" onSubmit={handleCalculateRoute}>
             <div className="waze-search-row">
               <span className="search-glass" aria-hidden="true" />
-              <input
-                type="text"
-                className="waze-search-input"
-                placeholder="Votre position"
-                value={origin}
-                onChange={(event) => setOrigin(event.target.value)}
-              />
-              <button type="button" className="mic-button" onClick={handleUseCurrentLocation}>
-                Fixer
+              <div className="autocomplete-field waze-destination-field">
+                <input
+                  type="text"
+                  className="waze-search-input"
+                  placeholder="Votre position"
+                  value={origin}
+                  onChange={(event) => {
+                    setOrigin(event.target.value);
+                    setOriginPlace(null);
+                    setShowOriginSuggestions(true);
+                  }}
+                  onFocus={() => setShowOriginSuggestions(true)}
+                  onBlur={() => window.setTimeout(() => setShowOriginSuggestions(false), 120)}
+                />
+
+                {showOriginSuggestions && (originSuggestions.length > 0 || isSearchingOrigin) ? (
+                  <div className="suggestions-panel" role="listbox" aria-label="Suggestions de depart">
+                    {isSearchingOrigin ? <div className="suggestion-item suggestion-status">Recherche...</div> : null}
+                    {originSuggestions.map((suggestion) => (
+                      <button key={`${suggestion.lat}-${suggestion.lon}`} type="button" className="suggestion-item" onMouseDown={() => handleSelectOrigin(suggestion)}>
+                        <span className={suggestion.type === "house" ? "suggestion-icon suggestion-icon-recent" : "suggestion-icon suggestion-icon-place"} aria-hidden="true" />
+                        <span className="suggestion-copy">
+                          <strong>{suggestion.name}</strong>
+                          <small>{suggestion.displayName}</small>
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+              <button type="button" className="mic-button" onClick={handleUseCurrentLocation} disabled={isLocating}>
+                {isLocating ? "..." : "Fixer"}
               </button>
             </div>
 
@@ -335,36 +621,22 @@ export function MapPage() {
                   value={destination}
                   onChange={(event) => {
                     setDestination(event.target.value);
+                    setDestinationPlace(null);
                     setShowDestinationSuggestions(true);
                   }}
                   onFocus={() => setShowDestinationSuggestions(true)}
-                  onBlur={() => {
-                    window.setTimeout(() => {
-                      setShowDestinationSuggestions(false);
-                    }, 120);
-                  }}
+                  onBlur={() => window.setTimeout(() => setShowDestinationSuggestions(false), 120)}
                 />
 
-                {showDestinationSuggestions && filteredDestinationSuggestions.length > 0 ? (
+                {showDestinationSuggestions && (destinationSuggestions.length > 0 || isSearchingDestination) ? (
                   <div className="suggestions-panel" role="listbox" aria-label="Suggestions de destination">
-                    {filteredDestinationSuggestions.map((suggestion) => (
-                      <button
-                        key={suggestion.id}
-                        type="button"
-                        className="suggestion-item"
-                        onMouseDown={() => handleSelectDestination(suggestion)}
-                      >
-                        <span
-                          className={
-                            suggestion.kind === "recent"
-                              ? "suggestion-icon suggestion-icon-recent"
-                              : "suggestion-icon suggestion-icon-place"
-                          }
-                          aria-hidden="true"
-                        />
+                    {isSearchingDestination ? <div className="suggestion-item suggestion-status">Recherche...</div> : null}
+                    {destinationSuggestions.map((suggestion) => (
+                      <button key={`${suggestion.lat}-${suggestion.lon}`} type="button" className="suggestion-item" onMouseDown={() => handleSelectDestination(suggestion)}>
+                        <span className={suggestion.type === "house" ? "suggestion-icon suggestion-icon-recent" : "suggestion-icon suggestion-icon-place"} aria-hidden="true" />
                         <span className="suggestion-copy">
-                          <strong>{suggestion.primary}</strong>
-                          <small>{suggestion.secondary}</small>
+                          <strong>{suggestion.name}</strong>
+                          <small>{suggestion.displayName}</small>
                         </span>
                       </button>
                     ))}
@@ -375,24 +647,43 @@ export function MapPage() {
 
             <div className="driver-actions-row">
               <select value={preference} onChange={(event) => setPreference(event.target.value)} className="driver-select">
-                <option value="fastest">Eviter</option>
+                <option value="fastest">Rapide</option>
                 <option value="balanced">Equilibre</option>
                 <option value="economy">Eco</option>
               </select>
               <button type="submit" className="driver-primary-cta">
-                Calculer le trajet
+                {isResolvingRoute ? "Recherche..." : "Calculer le trajet"}
               </button>
             </div>
           </form>
 
           <div className="quick-destination-grid">
             {quickDestinations.map((item) => (
-              <button key={item.id} type="button" className="quick-destination-card">
+              <button
+                key={item.id}
+                type="button"
+                className="quick-destination-card"
+                onClick={() => {
+                  const localMatch = localPlaceSuggestions.find(
+                    (place) => normalizeSearchValue(place.name) === normalizeSearchValue(item.subtitle),
+                  );
+
+                  if (localMatch) {
+                    handleSelectDestination(localMatch);
+                  } else {
+                    setDestination(item.subtitle);
+                    setShowDestinationSuggestions(true);
+                    setDestinationSuggestions(findLocalSuggestions(item.subtitle));
+                  }
+                }}
+              >
                 <strong>{item.label}</strong>
                 <span>{item.subtitle}</span>
               </button>
             ))}
           </div>
+
+          {locationStatus ? <p className="helper-text search-feedback search-feedback-success">{locationStatus}</p> : null}
 
           {searchStatus ? (
             <p
@@ -412,7 +703,12 @@ export function MapPage() {
                 key={route.id}
                 type="button"
                 className={route.id === activeRouteId ? "route-choice route-choice-active" : "route-choice"}
-                onClick={() => setActiveRouteId(route.id)}
+                onClick={() => {
+                  setActiveRouteId(route.id);
+                  if (route.polyline) {
+                    setActiveRouteCoordinates(route.polyline);
+                  }
+                }}
               >
                 <div className="route-choice-main">
                   <strong>{route.duration}</strong>
@@ -427,7 +723,7 @@ export function MapPage() {
             <button type="button" className="driver-secondary-cta">
               Partir plus tard
             </button>
-            <button type="button" className="driver-go-cta">
+            <button type="button" className="driver-go-cta" onClick={handleStartNavigation}>
               Y aller
             </button>
           </div>
@@ -446,9 +742,15 @@ export function MapPage() {
 
         {showReportSheet ? (
           <section className="report-sheet">
+            <div className="sheet-grabber" />
             <div className="panel-heading">
               <h3>Que voyez-vous ?</h3>
-              <button type="button" className="sheet-close" onClick={() => setShowReportSheet(false)}>
+              <button
+                type="button"
+                className="sheet-close"
+                onClick={() => setShowReportSheet(false)}
+                aria-label="Fermer le panneau de signalement"
+              >
                 ×
               </button>
             </div>
@@ -462,15 +764,17 @@ export function MapPage() {
                   onClick={() => handleQuickReport(category)}
                   disabled={isSubmittingReport}
                 >
-                  <span className="report-category-icon">{renderReportGlyph(category.icon)}</span>
+                  <span className="report-category-icon">
+                    <ReportIcon type={category.id} iconKey={category.icon} className="icon-svg" />
+                  </span>
                   <span>{category.label}</span>
                 </button>
               ))}
             </div>
-
-            {reportStatus ? <p className="helper-text search-feedback search-feedback-success">{reportStatus}</p> : null}
           </section>
         ) : null}
+
+        {reportStatus ? <div className="floating-report-status">{reportStatus}</div> : null}
       </div>
     </section>
   );
